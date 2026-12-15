@@ -1,0 +1,17 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { createAppointment } from "../api/appointmentApi";
+import type { CreateAppointment } from "../types/appointment";
+import { appointmentKeys } from "../utils/appointmentKeys";
+
+export function useCreateAppointment() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (appointment: CreateAppointment) => createAppointment(appointment),
+    retry: (failureCount, error) =>
+      failureCount < 1 && !(error instanceof Error && error.name === "AppointmentApiError"),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: appointmentKeys.lists() });
+    },
+  });
+}

@@ -1,0 +1,1 @@
+export { usePatientDetails } from "./usePatient";
