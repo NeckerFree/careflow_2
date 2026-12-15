@@ -1,3 +1,4 @@
+// app/providers/AppProviders.tsx
 import type { PropsWithChildren } from "react";
 import { BrowserRouter } from "react-router";
 import { QueryProvider } from "./QueryProvider";

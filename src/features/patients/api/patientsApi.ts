@@ -1,8 +1,10 @@
+// features/patients/api/patientsApi.ts
 import type { MedicalHistoryEntry } from "../types/medicalHistoryEntry";
 import type { Patient, PatientStatus } from "../types/patient";
 import type { PatientDetails } from "../types/patientDetails";
 import type { UpdatePatientStatusRequest } from "../types/updatePatientStatusRequest";
-import { apiUrl } from "../../shared/api/apiConfig";
+import type { PatientFilters } from "../types/patientFilters";
+import { apiUrl } from "../../../shared/api/apiConfig";
 
 export class PatientVersionConflictError extends Error {
   readonly latestPatient?: Patient;
@@ -55,8 +57,23 @@ export async function updatePatientStatus(
   return response.json();
 }
 
-export async function getPatients({ signal }: { signal?: AbortSignal }): Promise<Patient[]> {
-  const response = await fetch(apiUrl("/patients"), { signal });  
+export type PatientPage = {
+  items: Patient[];
+  totalPages: number;
+};
+
+export async function getPatients(
+  filters: PatientFilters,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<PatientPage> {
+  const params = new URLSearchParams({
+    search: filters.search,
+    status: filters.status,
+    sort: filters.sort,
+    order: filters.order,
+    page: String(filters.page),
+  });
+  const response = await fetch(apiUrl(`/patients?${params.toString()}`), { signal });
   if (!response.ok) {
     throw new Error(`Failed to fetch patients: ${response.statusText}`);
   }

@@ -1,12 +1,14 @@
+// app/router.tsx
 import { Route, Routes } from "react-router";
-import { PatientManagement, usePatients, usePatientUiStore } from "../features/patients";
+import { PatientManagement, usePatients, useSelectPatient } from "../features/patients";
 import { AppointmentManagement } from "../features/appointments";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
+import Modal from "../shared/components/Modal";
 
 function AppointmentRoute() {
   const [searchParams] = useSearchParams();
-  const selectPatient = usePatientUiStore((state) => state.selectPatient);
+  const selectPatient = useSelectPatient();
   const patientsQuery = usePatients();
 
   useEffect(() => {
@@ -32,12 +34,45 @@ function AppointmentRoute() {
 }
 
 export function AppRouter() {
+  const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
+  const patientsQuery = usePatients();
+  const openAppointmentModal = () => setIsAppointmentModalOpen(true);
+  const closeAppointmentModal = () => setIsAppointmentModalOpen(false);
+
+  function PatientRoute() {
+    return (
+      <>
+        <PatientManagement onScheduleAppointment={openAppointmentModal} />
+        {isAppointmentModalOpen && (
+          <Modal
+            isOpen={isAppointmentModalOpen}
+            onClose={closeAppointmentModal}
+            title="Create appointment"
+            className="appointment-modal"
+          >
+            {patientsQuery.isPending ? (
+              <p>Loading patients...</p>
+            ) : patientsQuery.isError ? (
+              <p role="alert">
+                Unable to load patients: {patientsQuery.error.message}
+              </p>
+            ) : (
+              <AppointmentManagement
+                patients={patientsQuery.data?.items ?? []}
+              />
+            )}
+          </Modal>
+        )}
+      </>
+    );
+  }
+
   return (
     <Routes>
-      <Route path="/app/patients" element={<PatientManagement />} />
+      <Route path="/app/patients" element={<PatientRoute />} />
       <Route path="/app/appointments" element={<AppointmentRoute />} />
-      <Route path="/" element={<PatientManagement />} />
-      <Route path="*" element={<PatientManagement />} />
+      <Route path="/" element={<PatientRoute />} />
+      <Route path="*" element={<PatientRoute />} />
     </Routes>
   );
 }

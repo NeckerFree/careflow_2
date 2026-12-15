@@ -1,16 +1,24 @@
+// features/patients/components/PatientManagement.tsx
 import { useSearchParams } from "react-router";
 import { usePatients } from "../hooks/usePatients";
-import { usePatientUiStore } from "../stores/patientUiStore";
+import { useSelectedPatientId, useSelectPatient } from "../hooks/usePatientSelection";
 import type { PatientFilters } from "../types/patientFilters";
 import { parsePatientFilters } from "../utils/parsePatientFilters";
 import Pagination from "./Pagination";
 import PatientList from "./PatientList";
 import { PatientDetails } from "./PatientDetails";
+import Button from "../../../shared/components/Button";
 
-export function PatientManagement() {
+interface PatientManagementProps {
+  onScheduleAppointment?: () => void;
+}
+
+export function PatientManagement({
+  onScheduleAppointment,
+}: PatientManagementProps = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedPatientId = usePatientUiStore((state) => state.selectedPatientId);
-  const selectPatient = usePatientUiStore((state) => state.selectPatient);
+  const selectedPatientId = useSelectedPatientId();
+  const selectPatient = useSelectPatient();
   const filters = parsePatientFilters(searchParams);
   const patientsQuery = usePatients(filters);
 
@@ -76,7 +84,7 @@ export function PatientManagement() {
       {patientsQuery.isError && (
         <div>
           <p role="alert">Unable to load patients: {patientsQuery.error.message}</p>
-          <button type="button" onClick={() => patientsQuery.refetch()}>Retry</button>
+          <Button variant="secondary" onClick={() => patientsQuery.refetch()}>Retry</Button>
         </div>
       )}
       {patientsQuery.data && (
@@ -93,7 +101,10 @@ export function PatientManagement() {
           />
         </>
       )}
-      <PatientDetails patientId={selectedPatientId} />
+      <PatientDetails
+        patientId={selectedPatientId}
+        onScheduleAppointment={onScheduleAppointment}
+      />
     </main>
   );
 }

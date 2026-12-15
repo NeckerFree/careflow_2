@@ -1,7 +1,8 @@
+// features/appointments/hooks/useCreateAppointment.ts
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createAppointment } from "../api/appointmentApi";
 import type { CreateAppointment } from "../types/appointment";
-import { appointmentKeys } from "../utils/appointmentKeys";
+import { queryKeys as appointmentKeys } from "../queries/queryKeys";
 
 export function useCreateAppointment() {
   const queryClient = useQueryClient();

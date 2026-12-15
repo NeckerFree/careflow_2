@@ -1,46 +1,45 @@
+// features/appointments/components/AppointmentManagement.tsx
 import { useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from "react";
-import type { Appointment } from "./types/appointment";
-import type { Patient } from "../patients";
-import { usePatientUiStore } from "../patients";
+import type { Patient } from "../../patients";
+import { useSelectedPatientId } from "../../patients";
 import {
   appointmentWorkflowReducer,
   initialAppointmentWorkflowState,
-} from "./workflows/appointmentWorkflow";
-import { useCreateAppointment } from "./hooks/useCreateAppointment";
-import type { CreateAppointment } from "./types/appointment";
-import { AppointmentApiError } from "./api/appointmentApi";
-
-// export interface Patient {
-//   id: string;
-//   name: string;
-// }
-
-
+  canTransitionWorkflowStep,
+} from "../workflows/appointmentWorkflow";
+import { useCreateAppointment } from "../hooks/useCreateAppointment";
+import type { CreateAppointment } from "../types/appointment";
+import { AppointmentApiError } from "../api/appointmentApi";
+import Button from "../../../shared/components/Button";
+import { useAppointments } from "../hooks/useAppointments";
 
 interface AppointmentManagementProps {
   patients: Patient[];
-  initialAppointments?: Appointment[];
-  onAppointmentsChange?: (appointments: Appointment[]) => void;
+}
+
+function getLocalDateString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 export default function AppointmentManagement({
   patients,
-  initialAppointments = [],
-  onAppointmentsChange,
 }: AppointmentManagementProps) {
   const [workflow, dispatch] = useReducer(
     appointmentWorkflowReducer,
     initialAppointmentWorkflowState,
   );
-  const [appointments, setAppointments] = useState<Appointment[]>(initialAppointments);
-  const sharedSelectedPatientId = usePatientUiStore((state) => state.selectedPatientId);
+  const appointmentsQuery = useAppointments();
+  const sharedSelectedPatientId = useSelectedPatientId();
   const previousSharedSelection = useRef(sharedSelectedPatientId);
   const initializedFromSelection = useRef(false);
   const [patientChangeNotice, setPatientChangeNotice] = useState(false);
   const [transitionError, setTransitionError] = useState("");
   const submissionKeys = useRef<{
     fingerprint: string;
-    keys: Record<string, string>;
+    key: string;
   } | null>(null);
   const createAppointmentMutation = useCreateAppointment();
 
@@ -48,49 +47,45 @@ export default function AppointmentManagement({
     if (
       !initializedFromSelection.current &&
       sharedSelectedPatientId &&
-      workflow.selectedPatientIds.length === 0
+      workflow.selectedPatientId === null
     ) {
       dispatch({
-        type: "SET_SELECTED_PATIENTS",
-        patientIds: [sharedSelectedPatientId],
+        type: "SET_SELECTED_PATIENT",
+        patientId: sharedSelectedPatientId,
       });
       initializedFromSelection.current = true;
     }
-  }, [sharedSelectedPatientId, workflow.selectedPatientIds.length]);
+  }, [sharedSelectedPatientId, workflow.selectedPatientId]);
 
   useEffect(() => {
     if (
       previousSharedSelection.current !== sharedSelectedPatientId &&
       sharedSelectedPatientId &&
-      workflow.selectedPatientIds.length > 0 &&
-      !workflow.selectedPatientIds.includes(sharedSelectedPatientId)
+      workflow.selectedPatientId !== null &&
+      workflow.selectedPatientId !== sharedSelectedPatientId
     ) {
       setPatientChangeNotice(true);
     }
     previousSharedSelection.current = sharedSelectedPatientId;
-  }, [sharedSelectedPatientId, workflow.selectedPatientIds]);
+  }, [sharedSelectedPatientId, workflow.selectedPatientId]);
 
-  const selectedPatients = useMemo(
-    () => patients.filter((patient) => workflow.selectedPatientIds.includes(patient.id)),
-    [patients, workflow.selectedPatientIds],
+  const selectedPatient = useMemo(
+    () => patients.find((patient) => patient.id === workflow.selectedPatientId),
+    [patients, workflow.selectedPatientId],
   );
-
-  const togglePatient = (patientId: string) => {
-    dispatch({ type: "TOGGLE_PATIENT", patientId });
-  };
 
   const createAppointments = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (
-      !selectedPatients.length ||
+      !selectedPatient ||
       !workflow.date ||
       !workflow.time ||
       !workflow.appointmentType
     ) return;
 
     const fingerprint = JSON.stringify({
-      patientIds: selectedPatients.map((patient) => patient.id),
+      patientId: selectedPatient.id,
       date: workflow.date,
       time: workflow.time,
       appointmentType: workflow.appointmentType,
@@ -102,32 +97,23 @@ export default function AppointmentManagement({
     if (submissionKeys.current?.fingerprint !== fingerprint) {
       submissionKeys.current = {
         fingerprint,
-        keys: Object.fromEntries(
-          selectedPatients.map((patient) => [patient.id, crypto.randomUUID()]),
-        ),
+        key: crypto.randomUUID(),
       };
     }
 
-    const requests: CreateAppointment[] = selectedPatients.map((patient) => ({
-      patientId: Number(patient.id),
+    const request: CreateAppointment = {
+      patientId: Number(selectedPatient.id),
       date: workflow.date,
       time: workflow.time,
       reason: workflow.reason.trim(),
       appointmentType: workflow.appointmentType,
       notes: workflow.notes.trim(),
       optionalInformation: workflow.optionalInformation.trim(),
-      idempotencyKey: submissionKeys.current?.keys[patient.id],
-    }));
+      idempotencyKey: submissionKeys.current?.key,
+    };
 
     try {
-      const created = await Promise.all(
-        requests.map((request) => createAppointmentMutation.mutateAsync(request)),
-      );
-      setAppointments((current) => {
-        const next = [...current, ...created];
-        onAppointmentsChange?.(next);
-        return next;
-      });
+      await createAppointmentMutation.mutateAsync(request);
       submissionKeys.current = null;
       dispatch({ type: "RESET" });
     } catch {
@@ -136,12 +122,7 @@ export default function AppointmentManagement({
   };
 
   const stepOneValid =
-    selectedPatients.length > 0 &&
-    Boolean(workflow.date) &&
-    Boolean(workflow.time) &&
-    Boolean(workflow.appointmentType) &&
-    (!workflow.date ||
-      workflow.date >= new Date().toISOString().slice(0, 10));
+    canTransitionWorkflowStep(workflow, 2, new Date());
 
   const goToNextStep = () => {
     if (workflow.step === 1) {
@@ -168,21 +149,25 @@ export default function AppointmentManagement({
           <p>
             The shared patient selection changed. Your existing appointment draft was kept unchanged.
           </p>
-          <button
-            type="button"
+          <Button
             onClick={() => {
               dispatch({
-                type: "SET_SELECTED_PATIENTS",
-                patientIds: [sharedSelectedPatientId],
+                type: "SET_SELECTED_PATIENT",
+                patientId: sharedSelectedPatientId,
               });
               setPatientChangeNotice(false);
             }}
+            disabled={createAppointmentMutation.isPending}
           >
             Use selected patient
-          </button>
-          <button type="button" onClick={() => setPatientChangeNotice(false)}>
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => setPatientChangeNotice(false)}
+            disabled={createAppointmentMutation.isPending}
+          >
             Keep draft
-          </button>
+          </Button>
         </div>
       )}
 
@@ -203,15 +188,14 @@ export default function AppointmentManagement({
             )}
           {createAppointmentMutation.error instanceof AppointmentApiError &&
             createAppointmentMutation.error.fieldErrors.date && (
-              <button
-                type="button"
+              <Button
                 onClick={() => {
                   dispatch({ type: "PREVIOUS_STEP" });
                   dispatch({ type: "PREVIOUS_STEP" });
                 }}
               >
                 Fix appointment fields
-              </button>
+              </Button>
             )}
         </div>
       )}
@@ -219,22 +203,30 @@ export default function AppointmentManagement({
       {transitionError && <p role="alert">{transitionError}</p>}
 
       <form onSubmit={createAppointments}>
-        <p aria-live="polite">Step {workflow.step} of 3</p>
+        <fieldset disabled={createAppointmentMutation.isPending}>
+          <p aria-live="polite">Step {workflow.step} of 3</p>
 
         {workflow.step === 1 && (
           <fieldset>
             <legend>Step 1: Patient and appointment</legend>
             <fieldset>
-              <legend>Select patients</legend>
+              <legend>Select patient</legend>
               {patients.length === 0 ? (
                 <p>No patients available.</p>
               ) : (
                 patients.map((patient) => (
                   <label key={patient.id}>
                     <input
-                      type="checkbox"
-                      checked={workflow.selectedPatientIds.includes(patient.id)}
-                      onChange={() => togglePatient(patient.id)}
+                      type="radio"
+                      name="appointment-patient"
+                      checked={workflow.selectedPatientId === patient.id}
+                      disabled={createAppointmentMutation.isPending}
+                      onChange={() =>
+                        dispatch({
+                          type: "SET_SELECTED_PATIENT",
+                          patientId: patient.id,
+                        })
+                      }
                     />
                     {patient.name}
                   </label>
@@ -247,7 +239,8 @@ export default function AppointmentManagement({
               <input
                 type="date"
                 value={workflow.date}
-                min={new Date().toISOString().slice(0, 10)}
+                min={getLocalDateString(new Date())}
+                disabled={createAppointmentMutation.isPending}
                 onChange={(event) => dispatch({ type: "SET_DATE", value: event.target.value })}
                 required
               />
@@ -258,6 +251,7 @@ export default function AppointmentManagement({
               <input
                 type="time"
                 value={workflow.time}
+                disabled={createAppointmentMutation.isPending}
                 onChange={(event) => dispatch({ type: "SET_TIME", value: event.target.value })}
                 required
               />
@@ -267,6 +261,7 @@ export default function AppointmentManagement({
               Appointment type
               <select
                 value={workflow.appointmentType}
+                disabled={createAppointmentMutation.isPending}
                 onChange={(event) =>
                   dispatch({ type: "SET_APPOINTMENT_TYPE", value: event.target.value })
                 }
@@ -279,9 +274,12 @@ export default function AppointmentManagement({
               </select>
             </label>
 
-            <button type="button" onClick={goToNextStep} disabled={!stepOneValid}>
+            <Button
+              onClick={goToNextStep}
+              disabled={!stepOneValid || createAppointmentMutation.isPending}
+            >
               Next
-            </button>
+            </Button>
           </fieldset>
         )}
 
@@ -292,6 +290,7 @@ export default function AppointmentManagement({
               Reason for visit
               <textarea
                 value={workflow.reason}
+                disabled={createAppointmentMutation.isPending}
                 onChange={(event) =>
                   dispatch({ type: "SET_REASON", value: event.target.value })
                 }
@@ -302,6 +301,7 @@ export default function AppointmentManagement({
               Notes
               <textarea
                 value={workflow.notes}
+                disabled={createAppointmentMutation.isPending}
                 onChange={(event) =>
                   dispatch({ type: "SET_NOTES", value: event.target.value })
                 }
@@ -312,6 +312,7 @@ export default function AppointmentManagement({
               Optional information
               <textarea
                 value={workflow.optionalInformation}
+                disabled={createAppointmentMutation.isPending}
                 onChange={(event) =>
                   dispatch({
                     type: "SET_OPTIONAL_INFORMATION",
@@ -321,12 +322,19 @@ export default function AppointmentManagement({
               />
             </label>
 
-            <button type="button" onClick={() => dispatch({ type: "PREVIOUS_STEP" })}>
+            <Button
+              variant="secondary"
+              onClick={() => dispatch({ type: "PREVIOUS_STEP" })}
+              disabled={createAppointmentMutation.isPending}
+            >
               Previous
-            </button>
-            <button type="button" onClick={goToNextStep}>
+            </Button>
+            <Button
+              onClick={goToNextStep}
+              disabled={createAppointmentMutation.isPending}
+            >
               Next
-            </button>
+            </Button>
           </fieldset>
         )}
 
@@ -334,8 +342,8 @@ export default function AppointmentManagement({
           <fieldset>
             <legend>Step 3: Review and confirmation</legend>
             <dl>
-              <dt>Patients</dt>
-              <dd>{selectedPatients.map((patient) => patient.name).join(", ")}</dd>
+              <dt>Patient</dt>
+              <dd>{selectedPatient?.name ?? "Not selected"}</dd>
               <dt>Date</dt>
               <dd>{workflow.date}</dd>
               <dt>Time</dt>
@@ -350,34 +358,45 @@ export default function AppointmentManagement({
               <dd>{workflow.optionalInformation || "Not provided"}</dd>
             </dl>
 
-            <button type="button" onClick={() => dispatch({ type: "PREVIOUS_STEP" })}>
+            <Button
+              variant="secondary"
+              onClick={() => dispatch({ type: "PREVIOUS_STEP" })}
+              disabled={createAppointmentMutation.isPending}
+            >
               Previous
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={createAppointmentMutation.isPending}
             >
               {createAppointmentMutation.isPending
                 ? "Creating..."
-                : `Create appointment${selectedPatients.length > 1 ? "s" : ""}`}
-            </button>
+                : "Create appointment"}
+            </Button>
           </fieldset>
         )}
+        </fieldset>
       </form>
 
       <h3>Appointments</h3>
-      {appointments.length === 0 ? (
+      {appointmentsQuery.isPending && <p>Loading appointments...</p>}
+      {appointmentsQuery.isError && (
+        <p role="alert">
+          Unable to load appointments: {appointmentsQuery.error.message}
+        </p>
+      )}
+      {appointmentsQuery.data?.length === 0 ? (
         <p>No appointments scheduled.</p>
-      ) : (
+      ) : appointmentsQuery.data ? (
         <ul>
-          {appointments.map((appointment) => (
+          {appointmentsQuery.data.map((appointment) => (
             <li key={appointment.id}>
               <strong>{appointment.patientName ?? appointment.patientId}</strong> — {appointment.date} at {appointment.time}
               {appointment.reason ? ` (${appointment.reason})` : ""}
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
     </section>
   );
 }

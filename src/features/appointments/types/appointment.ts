@@ -1,3 +1,4 @@
+// features/appointments/types/appointment.ts
 export type AppointmentStatus = "scheduled" | "confirmed" | "completed" | "canceled";
 export type Appointment = {
     id: number;
@@ -22,14 +23,3 @@ export type CreateAppointment = {
     idempotencyKey?: string;
 };
 
-// export interface Appointment {
-//   id: string;
-//   patientId: string;
-//   patientName: string;
-//   date: string;
-//   time: string;
-//   reason: string;
-//   appointmentType?: string;
-//   notes?: string;
-//   optionalInformation?: string;
-// }

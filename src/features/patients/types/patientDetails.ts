@@ -1,3 +1,4 @@
+// features/patients/types/patientDetails.ts
 export type PatientDetails = {
   id: string;
   firstName: string;

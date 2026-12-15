@@ -4,15 +4,13 @@ CareFlow is a React and TypeScript application for managing patients and appoint
 
 ## Features
 
-- Search patients by name or identification.
-- Filter patients by active, inactive, or critical status.
-- Sort patients by name or registration date.
-- Paginate patient results.
+- Search, filter, sort, and paginate patients.
 - Open patient details and medical history.
-- Update patient status with optimistic concurrency.
-- Schedule appointments through a validated three-step workflow.
-- Share selected-patient state across the patient and appointment features.
-- Preserve URL-based patient search and filter state.
+- Update patient status with optimistic-concurrency version checks.
+- Select a patient across patient and appointment workflows.
+- Preserve URL-owned patient list state.
+- Create appointments through a guarded three-step workflow.
+- Open appointment creation in a reusable modal.
 
 ## Technology
 
@@ -41,22 +39,16 @@ Start the development server:
 npm.cmd run dev
 ```
 
-In another terminal, start the Python API:
+In another terminal:
 
 ```powershell
 py backend\app.py
 ```
 
-Or start both together:
+Or start both services:
 
 ```powershell
 npm.cmd run dev:full
-```
-
-Install backend dependencies:
-
-```powershell
-py -m pip install -r backend\requirements.txt
 ```
 
 Production checks:
@@ -69,236 +61,255 @@ npm.cmd run test:e2e
 py -m pytest backend/test_app.py -q
 ```
 
-The Playwright browser can be installed with:
-
-```powershell
-npx.cmd playwright install chromium
-```
-
 ## Application Architecture
 
-The application uses feature-based modules. Components, hooks, APIs, types, stores, and utilities belong to the feature that owns them.
+The application uses feature-based modules.
 
 ```text
 src/
   app/
-    providers/       Application providers
-    router.tsx       Route definitions
+    providers/
+    router.tsx
   features/
     patients/
       api/
       components/
       hooks/
+      queries/
       stores/
       types/
       utils/
-      index.ts       Public patient feature exports
+      index.ts
     appointments/
       api/
       components/
       hooks/
+      queries/
+      stores/
       types/
-      utils/
       workflows/
-      index.ts       Public appointment feature exports
+      index.ts
+  shared/
+    api/
+    components/
   test/
-    setup.ts         Vitest browser and matcher setup
 e2e/
-  appointments.spec.ts
 backend/
-  app.py
-  requirements.txt
-  test_app.py
-  careflow.db
 ```
 
-## Python and SQLite Backend
+### Architecture decisions
 
-The backend is a Flask API backed by SQLite.
+1. **Feature ownership**
 
-The database is created and seeded automatically at `backend/careflow.db`. Set `CAREFLOW_DB` to use another SQLite file:
+   Patients and appointments own their APIs, hooks, components, types, stores, and workflows. Shared code contains infrastructure and reusable presentation components only.
 
-```powershell
-$env:CAREFLOW_DB = "C:\data\careflow.db"
-py backend\app.py
-```
+2. **Intentional public barrels**
 
-### API routes
+   Each feature exposes a controlled public interface through `index.ts`. Consumers do not import another feature's internal stores, APIs, utilities, or components.
 
-| Method | Route | Purpose |
-|---|---|---|
-| `GET` | `/api/patients` | List patients |
-| `GET` | `/api/patients/:id` | Read patient details |
-| `GET` | `/api/patients/:id/medical-history` | Read medical history |
-| `PATCH` | `/api/patients/:id/status` | Update status with `expectedVersion` |
-| `GET` | `/api/appointments` | List appointments |
-| `POST` | `/api/appointments` | Create an appointment |
+3. **URL-owned patient list state**
 
-Frontend API calls use `VITE_API_BASE_URL` and default to `http://127.0.0.1:5000/api`. Copy `.env.example` to `.env` to override the local backend URL.
+   Search, status, sorting, sort direction, and page are stored in URL search parameters. This makes list state bookmarkable and restores it through browser navigation.
 
-The backend uses SQLite transactions for status updates. A mismatch between `expectedVersion` and the stored patient version returns `409` with the latest patient. Appointment creation validates the patient, date, time, and type, and uses `Idempotency-Key` to return the original appointment for repeated submissions.
+4. **Server-side patient filtering**
+
+   Flask and SQLite filter, sort, count, and paginate patients. The frontend sends normalized `PatientFilters` through `getPatients` and does not duplicate filtering or pagination.
+
+5. **TanStack Query for server data**
+
+   Patient and appointment server records remain in TanStack Query. `usePatients` returns `{ items, totalPages }`, while `useAppointments` returns an appointment array.
+
+6. **Zustand only for shared UI identity**
+
+   Zustand stores the selected patient identity. It does not contain patient server records, appointment server records, filters, or modal state.
+
+7. **Native reusable UI primitives**
+
+   `Modal` and `Button` are reusable shared components. The appointment feature owns appointment modal behavior and the appointment workflow.
 
 ## State Ownership
 
-State is owned according to the category that created it:
-
-| State | Owner |
+| State category | Owner |
 |---|---|
 | Patient records | TanStack React Query |
 | Patient search and filters | URL search parameters |
 | Selected patient across features | Zustand patient UI store |
 | Appointment draft | `useReducer` in `AppointmentManagement` |
 | Appointment server data | TanStack React Query |
-| Modal visibility | Local component state |
+| Modal visibility | Appointment feature state or local parent state |
 | React Query cache | TanStack React Query |
-| Appointment workflow step | Appointment workflow reducer |
-| Workflow transitions | Appointment workflow reducer |
-
-This separation avoids storing server records in component state or duplicating query cache data in Zustand.
+| Appointment step and transitions | Appointment workflow reducer |
 
 ## Routing and Providers
 
-`AppProviders` supplies:
-
-- `BrowserRouter` for application routes.
-- `QueryClientProvider` for React Query.
+`AppProviders` supplies `BrowserRouter` and `QueryClientProvider`.
 
 The router provides:
 
-- `/app/patients` for patient management.
-- `/app/appointments` for appointment management.
-- `/` as the patient-management entry point.
+- `/app/patients`
+- `/app/appointments`
+- `/` and unknown routes as patient-management fallbacks
 
-The appointment route reads `?patientId=` and applies it to the shared patient store.
+The appointment route can receive `?patientId=` and synchronize that identity with the patient store.
 
-## Feature Barrels
+## Public Feature Interfaces
 
-Each feature exposes its supported public API through `index.ts`.
+Feature barrels should export only stable consumers and public types.
 
-- `src/features/patients/index.ts`
-- `src/features/appointments/index.ts`
+The patient barrel exposes patient components, `usePatients`, `useSelectedPatientId`, `useSelectPatient`, and `Patient`.
 
-Application code imports from these barrels instead of private implementation paths. This provides stable dependencies, simpler mocking, and fewer circular import risks.
+The appointments barrel exposes `AppointmentManagement`, appointment modal behavior, `useAppointments`, appointment types, filters, and workflow exports.
 
-## Patient Management
+Internal stores, API functions, query-key implementations, utilities, and workflow test helpers should not be exported unless deliberately part of the public contract.
 
-Patient server data is loaded through `usePatients`, which calls `getPatients` and applies client-side search, status filtering, sorting, and pagination.
+## Server-Side Patient Lists
 
-Shareable state is represented in the URL:
+`usePatients(filters)` uses the normalized filter object as the TanStack Query key:
+
+```ts
+queryKey: patientKeys.list(filters)
+queryFn: ({ signal }) => getPatients(filters, { signal })
+```
+
+The backend supports:
 
 - `search`
 - `status`
-- `sort`
-- `order`
+- `sort=name|createdAt`
+- `order=asc|desc`
 - `page`
 
-Selecting a patient updates `usePatientUiStore`. Patient details and medical history consume the selected patient ID through React Query hooks.
-
-## Optimistic Concurrency
-
-Patient records contain a `version` field. Patient status updates send:
+The response shape is:
 
 ```ts
-{
-  status: "active" | "inactive" | "critical",
-  expectedVersion: number
-}
+type PatientPage = {
+  items: Patient[];
+  totalPages: number;
+};
 ```
 
-If another user updates the patient, the backend can return HTTP `409 Conflict`. The UI:
+Changing URL filters creates a deterministic new query key. TanStack Query hashes the object properties and manages cache entries. Returning to an earlier normalized filter can reuse its cached `PatientPage`.
 
-- Shows a conflict message.
-- Does not silently accept stale optimistic data.
-- Requires a retry using the latest server version.
-- Keeps non-conflicting cached patient records intact.
-- Reconciles a latest patient included in the 409 response.
-- Invalidates and refetches patient lists and details after conflict or server failure.
+## Patient Status Mutation
 
-### Mutation scenarios
+Status updates send:
 
-- **Success:** The mutation response replaces matching patients in every patient list.
-- **HTTP 500:** The cache remains unchanged and patient queries are invalidated for reconciliation. The UI exposes a retry action.
-- **HTTP 409:** The UI reports the conflict, reconciles an included latest patient when available, and invalidates patient queries.
-- **Rapid submissions:** Mutations for the same patient are serialized. Each request resolves the latest cached version immediately before submission.
-- **Another user changes the patient:** A stale `expectedVersion` is rejected by the backend with 409. The UI requires explicit review/retry rather than overwriting the external change.
+```ts
+type UpdatePatientStatusRequest = {
+  status: PatientStatus;
+  expectedVersion: number;
+};
+```
 
-Concurrent test scenario:
+This implementation reconciles authoritative server data instead of using optimistic status updates or stale rollback snapshots.
 
-1. User A opens patient `123` at version `4`.
-2. User B updates the patient and advances its version.
-3. User A submits a status change using version `4`.
-4. The API returns `409`.
-5. User A refreshes or receives the latest record before retrying with its new version.
+### Successful mutation
+
+The server returns the updated patient and incremented version. The mutation reconciles matching entries in every `PatientPage` cache:
+
+```ts
+queryClient.setQueriesData<PatientPage>(
+  { queryKey: patientKeys.lists() },
+  (current) => {
+    if (!current) return current;
+
+    return {
+      ...current,
+      items: current.items.map((patient) =>
+        patient.id === updatedPatient.id
+          ? updatedPatient
+          : patient
+      ),
+    };
+  },
+);
+```
+
+This preserves `totalPages`.
+
+### HTTP 500
+
+The cache remains unchanged. The mutation invalidates the affected patient detail and patient list queries so they refetch authoritative server data.
+
+### HTTP 409
+
+HTTP `409` means `expectedVersion` is stale. If the response contains `latestPatient`, the mutation reconciles that record across cached patient pages.
+
+If no latest patient is returned, the UI does not restore a stale snapshot. It invalidates/refetches patient details and lists.
+
+### Rapid mutations
+
+Mutations for the same patient are serialized by a stable shared promise coordinator. Before each request, the latest cached version is read again, preventing rapid local mutations from using the same stale version.
+
+This queue is concurrency coordination in the client. Backend `expectedVersion` checking remains the real concurrency boundary.
 
 ## Appointment Workflow
 
-`AppointmentManagement` owns a reducer-backed draft with three steps:
+`AppointmentManagement` owns a local reducer-backed draft with three steps:
 
-1. Patient, date, time, and appointment type.
-2. Reason for visit, notes, and optional information.
-3. Review and confirmation.
+1. Select patient, date, time, and appointment type.
+2. Enter reason, notes, and optional information.
+3. Review and confirm.
 
-The reducer preserves fields during backward and forward navigation. Step 1 blocks invalid transitions. The review step submits through `useCreateAppointment`.
+The draft state contains a single `selectedPatientId: string | null`.
 
-Changing the globally selected patient during an active draft:
+The reducer supports field updates, guarded forward transitions, backward transitions, and reset.
 
-- Does not automatically replace the appointment draft.
-- Shows an explicit adoption notice.
-- Allows the user to keep the existing draft or adopt the new patient.
+Forward transitions verify:
 
-## Appointment API
+- A patient is selected.
+- A valid appointment type is selected.
+- The combined local date/time is in the future.
 
-Appointment creation uses:
+Validation should accept an injected reference `Date` to make tests deterministic. The UI and backend should use a consistent timezone policy; a UTC date string must not be used as an implicit local timezone boundary.
 
-- `appointmentApi.ts` for the HTTP request.
-- `useCreateAppointment.ts` for the React Query mutation.
-- `CreateAppointment` for the mutation payload.
+While submission is pending, editing and backward navigation are disabled. This prevents success handling from resetting draft changes made after submission.
 
-Creation is repeatable through an idempotency key. The key remains stable while the draft fingerprint is unchanged, preventing duplicate submissions during retry.
+Changing the shared patient selection does not silently replace an existing draft. The UI offers:
 
-Server validation responses support field errors. HTTP 400 and 422 responses are converted into `AppointmentApiError`, allowing the UI to display both a general message and field-specific errors.
+- **Keep draft:** preserve all entered values and the draft patient.
+- **Use selected patient:** replace only `selectedPatientId`.
 
-Network or server failures preserve the draft. Pending submissions disable duplicate submit actions.
+Repeated submissions use a stable idempotency key while the submission fingerprint remains unchanged. Server field errors preserve the draft and allow correction/retry.
 
-## Cross-Feature Interaction
+## API Routes
 
-Patients and appointments communicate through the public feature barrels and the Zustand selected-patient store.
+| Method | Route | Purpose |
+|---|---|---|
+| `GET` | `/api/patients` | Filter, sort, and paginate patients |
+| `GET` | `/api/patients/:id` | Read patient details |
+| `GET` | `/api/patients/:id/medical-history` | Read medical history |
+| `PATCH` | `/api/patients/:id/status` | Update status with `expectedVersion` |
+| `GET` | `/api/appointments` | Filter/list appointments |
+| `POST` | `/api/appointments` | Create an appointment |
 
-The patient details page links to the appointment route with a `patientId`. The appointment route resolves that ID and initializes the workflow from the shared selection. The draft remains independent, preventing a patient change from silently corrupting entered information.
+`VITE_API_BASE_URL` defaults to `http://127.0.0.1:5000/api`.
 
 ## Testing Strategy
 
-The project uses a testing pyramid:
-
-- **Pure unit tests:** Reducer transitions and patient filtering.
-- **Component interaction tests:** Workflow validation and backward-navigation behavior.
-- **Hook integration tests:** React Query mutation cache behavior.
-- **API integration tests:** Fetch payloads and HTTP 409 handling.
-- **End-to-end tests:** Complete browser workflows.
-
 Tests follow FIRST principles:
 
-- **Fast:** Vitest and mocked HTTP responses avoid real network dependencies.
-- **Independent:** Tests create isolated query clients and reset browser mocks.
-- **Repeatable:** Fixed patients, dates, payloads, and responses.
-- **Self-validating:** Assertions verify UI, cache, API, and returned data.
-- **Timely:** Tests target behavior as soon as the implementation boundary is stable.
+- **Fast:** Vitest and Testing Library use mocked HTTP responses.
+- **Independent:** Each test creates an isolated `QueryClient` and resets Zustand/browser globals.
+- **Repeatable:** Workflow tests inject a fixed `Date`.
+- **Self-validating:** Assertions inspect UI, cache values, request payloads, and HTTP behavior.
+- **Timely:** Reducer, API, hook, component, and end-to-end tests cover the stable boundaries.
 
-## Test Locations
+Test locations:
 
-- Unit and component tests: files next to implementation modules in `src/features/**/*.test.ts` and `src/features/**/*.test.tsx`.
-- Vitest setup: `src/test/setup.ts`.
-- Vitest configuration: `vite.config.ts`.
-- End-to-end tests: `e2e/appointments.spec.ts`.
-- Playwright configuration: `playwright.config.ts`.
+- `src/features/**/*.test.ts`
+- `src/features/**/*.test.tsx`
+- `src/test/setup.ts`
+- `e2e/appointments.spec.ts`
 
-Example concurrency test:
+Priority test areas:
 
-```ts
-// Mock patient version 4 in the React Query cache.
-// Submit expectedVersion 4.
-// Return HTTP 409 when the server's current version is 5.
-// Assert no stale status is written and the conflict is visible.
-```
-
-This verifies that stale writes are rejected rather than silently overwriting another user's change.
+- Successful patient status reconciliation.
+- HTTP 500 cache preservation/refetch.
+- HTTP 409 with and without `latestPatient`.
+- Rapid same-patient mutation sequencing.
+- Shared-patient draft keep/use behavior.
+- Backward and forward draft preservation.
+- Future combined appointment date/time validation.
+- Submission-lock navigation behavior.
+- Idempotent appointment retry behavior.

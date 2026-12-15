@@ -1,3 +1,4 @@
+// features/patients/types/patientFilters.ts
 export type PatientFilters = {
   search: string;
   status: string;

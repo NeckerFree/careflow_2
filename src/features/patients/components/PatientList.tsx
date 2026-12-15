@@ -1,6 +1,8 @@
+// features/patients/components/PatientList.tsx
 import type { Patient, PatientStatus } from "../types/patient";
 import { usePatientStatusMutation } from "../hooks/usePatientStatusMutation";
 import { PatientVersionConflictError } from "../api/patientsApi";
+import Button from "../../../shared/components/Button";
 
 type PatientListProps = {
   patients: Patient[];
@@ -30,8 +32,8 @@ export default function PatientList({
               : `Unable to update patient status: ${statusMutation.error.message}`}
           </p>
           {statusMutation.variables && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => {
                 const latest = patients.find(
                   (candidate) =>
@@ -46,7 +48,7 @@ export default function PatientList({
               }}
             >
               Review and retry with latest version
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -54,13 +56,13 @@ export default function PatientList({
         const patientId = String(patient.id);
                 return (
           <article key={patient.id} aria-current={selectedPatientId === patientId}>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               aria-pressed={selectedPatientId === patientId}
               onClick={() => onSelectPatient(patientId)}
             >
               {patient.name}
-            </button>
+            </Button>
             <label>
               Status for {patient.name}
               <select

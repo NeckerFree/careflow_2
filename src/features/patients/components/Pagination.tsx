@@ -1,3 +1,6 @@
+// features/patients/components/Pagination.tsx
+import Button from "../../../shared/components/Button";
+
 type PaginationProps = {
     currentPage: number;
     totalPages: number;
@@ -15,23 +18,23 @@ function Pagination({
 
     return (
         <nav aria-label="Pagination">
-            <button
-                type="button"
+            <Button
+                variant="secondary"
                 onClick={() => onPageChange(currentPage - 1)}
                 disabled={currentPage <= 1}
             >
                 Previous
-            </button>
+            </Button>
             <span aria-live="polite">
                 Page {currentPage} of {totalPages}
             </span>
-            <button
-                type="button"
+            <Button
+                variant="secondary"
                 onClick={() => onPageChange(currentPage + 1)}
                 disabled={currentPage >= totalPages}
             >
                 Next
-            </button>
+            </Button>
         </nav>
     );
 }

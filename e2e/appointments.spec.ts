@@ -1,3 +1,4 @@
+// e2e/appointments.spec.ts
 import { expect, test } from '@playwright/test';
 
 test('completes an appointment workflow', async ({ page }) => {

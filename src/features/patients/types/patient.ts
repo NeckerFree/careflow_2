@@ -1,3 +1,4 @@
+// features/patients/types/patient.ts
 
 export const PatientStatus = {
     Active: "active",

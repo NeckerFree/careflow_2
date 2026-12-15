@@ -1,6 +1,7 @@
+// features/patients/hooks/usePatientMedicalHistory.ts
 import { useQuery } from "@tanstack/react-query";
 import { getPatientMedicalHistory } from "../api/patientsApi";
-import { patientKeys } from "../utils/patientKeys";
+import { queryKeys as patientKeys } from "../queries/queryKeys";
 
 export function usePatientMedicalHistory(patientId: string | null) {
   return useQuery({

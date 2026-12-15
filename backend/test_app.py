@@ -28,9 +28,36 @@ def test_list_patients(client):
 
     assert response.status_code == 200
     body = response.get_json()
-    assert body
-    assert body[0]["identification"] == "P-1001"
-    assert body[0]["version"] == 1
+    assert body["items"]
+    assert body["items"][0]["identification"] == "P-1001"
+    assert body["items"][0]["version"] == 1
+
+
+def test_list_patients_supports_filter_sort_and_pagination(client):
+    active = client.get("/api/patients", query_string={
+        "search": "",
+        "status": "active",
+        "sort": "name",
+        "order": "asc",
+        "page": "1",
+    })
+    assert active.status_code == 200
+    active_body = active.get_json()
+    assert active_body["totalPages"] >= 2
+    assert len(active_body["items"]) == 10
+
+    second_page = client.get("/api/patients", query_string={
+        "status": "active",
+        "sort": "name",
+        "order": "asc",
+        "page": "2",
+    })
+    assert second_page.status_code == 200
+    assert len(second_page.get_json()["items"]) > 0
+
+    search = client.get("/api/patients", query_string={"search": "Ada"})
+    assert search.status_code == 200
+    assert search.get_json()["items"][0]["name"] == "Ada Lovelace"
 
 
 def test_status_update_uses_expected_version(client):

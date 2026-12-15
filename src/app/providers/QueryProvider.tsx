@@ -1,3 +1,4 @@
+// app/providers/QueryProvider.tsx
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PropsWithChildren } from "react";
 

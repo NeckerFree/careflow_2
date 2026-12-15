@@ -1,9 +1,9 @@
+// features/patients/hooks/usePatients.ts
 
 import { useQuery } from "@tanstack/react-query";
 import { getPatients } from "../api/patientsApi";
 import type { PatientFilters } from "../types/patientFilters";
-import { patientKeys } from "../utils/patientKeys";
-import { filterPatientPage } from "../utils/filterPatientPage";
+import { queryKeys as patientKeys } from "../queries/queryKeys";
 
 const defaultFilters: PatientFilters = {
     search: "",
@@ -15,9 +15,8 @@ const defaultFilters: PatientFilters = {
 
 export function usePatients(filters: PatientFilters = defaultFilters) {
     return useQuery({
-        queryKey: patientKeys.list(filters as PatientFilters),
-        queryFn: ({ signal }) => getPatients({ signal }),
-        select: (patients) => filterPatientPage(patients, filters),
+        queryKey: patientKeys.list(filters),
+        queryFn: ({ signal }) => getPatients(filters, { signal }),
         staleTime: 1000 * 30,
         gcTime: 5 * 60 * 1000,
     });

@@ -80,17 +80,41 @@ def init_db():
         """
     )
 
-    count = db.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
-    if count == 0:
-        seed_patients = [
-            ("Ada", "Lovelace", "P-1001", "active", "ada@example.com", "555-0101", "12 Analytical Way"),
-            ("Grace", "Hopper", "P-1002", "critical", "grace@example.com", "555-0102", "42 Compiler Lane"),
-            ("Alan", "Turing", "P-1003", "inactive", "alan@example.com", "555-0103", "7 Enigma Road"),
-            ("Katherine", "Johnson", "P-1004", "active", "katherine@example.com", "555-0104", "15 Orbital Avenue"),
-            ("Dorothy", "Vaughan", "P-1005", "active", "dorothy@example.com", "555-0105", "24 NACA Street"),
-        ]
-        for index, patient in enumerate(seed_patients):
-            first, last, identification, status, email, phone, address = patient
+    seed_patients = [
+        ("Ada", "Lovelace", "P-1001", "active", "ada@example.com", "555-0101", "12 Analytical Way"),
+        ("Grace", "Hopper", "P-1002", "critical", "grace@example.com", "555-0102", "42 Compiler Lane"),
+        ("Alan", "Turing", "P-1003", "inactive", "alan@example.com", "555-0103", "7 Enigma Road"),
+        ("Katherine", "Johnson", "P-1004", "active", "katherine@example.com", "555-0104", "15 Orbital Avenue"),
+        ("Dorothy", "Vaughan", "P-1005", "active", "dorothy@example.com", "555-0105", "24 NACA Street"),
+        ("Mary", "Jackson", "P-1006", "active", "mary.jackson@example.com", "555-0106", "33 Aerospace Drive"),
+        ("Margaret", "Hamilton", "P-1007", "critical", "margaret.hamilton@example.com", "555-0107", "8 Apollo Road"),
+        ("Edsger", "Dijkstra", "P-1008", "inactive", "edsger.dijkstra@example.com", "555-0108", "21 Algol Street"),
+        ("Barbara", "Liskov", "P-1009", "active", "barbara.liskov@example.com", "555-0109", "19 Data Lane"),
+        ("Donald", "Knuth", "P-1010", "active", "donald.knuth@example.com", "555-0110", "4 Algorithm Avenue"),
+        ("Radia", "Perlman", "P-1011", "active", "radia.perlman@example.com", "555-0111", "11 Spanning Tree Way"),
+        ("James", "Gosling", "P-1012", "inactive", "james.gosling@example.com", "555-0112", "12 Virtual Machine Road"),
+        ("Tim", "Berners-Lee", "P-1013", "active", "tim.bernerslee@example.com", "555-0113", "1 Web Avenue"),
+        ("Brendan", "Eich", "P-1014", "inactive", "brendan.eich@example.com", "555-0114", "25 Script Lane"),
+        ("Carol", "Shaw", "P-1015", "active", "carol.shaw@example.com", "555-0115", "18 Pixel Parkway"),
+        ("John", "Backus", "P-1016", "inactive", "john.backus@example.com", "555-0116", "6 Fortran Court"),
+        ("Jean", "Sammet", "P-1017", "active", "jean.sammet@example.com", "555-0117", "9 Cobol Circle"),
+        ("Frances", "Allen", "P-1018", "critical", "frances.allen@example.com", "555-0118", "22 Compiler Court"),
+        ("Annie", "Jump-Cannon", "P-1019", "active", "annie.cannon@example.com", "555-0119", "31 Spectral Street"),
+        ("Chien-Shiung", "Wu", "P-1020", "active", "chien.wu@example.com", "555-0120", "45 Parity Place"),
+        ("Mae", "Jemison", "P-1021", "active", "mae.jemison@example.com", "555-0121", "7 Shuttle Road"),
+        ("Sally", "Ride", "P-1022", "inactive", "sally.ride@example.com", "555-0122", "23 Launch Lane"),
+        ("Valentina", "Tereshkova", "P-1023", "active", "valentina.tereshkova@example.com", "555-0123", "10 Orbit Avenue"),
+        ("Joan", "Clarke", "P-1024", "critical", "joan.clarke@example.com", "555-0124", "14 Cryptograph Way"),
+        ("Gladys", "West", "P-1025", "active", "gladys.west@example.com", "555-0125", "36 GPS Parkway"),
+    ]
+
+    for index, patient in enumerate(seed_patients):
+        first, last, identification, status, email, phone, address = patient
+        existing = db.execute(
+            "SELECT id FROM patients WHERE identification = ?",
+            (identification,),
+        ).fetchone()
+        if existing is None:
             db.execute(
                 """
                 INSERT INTO patients
@@ -98,19 +122,25 @@ def init_db():
                 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
                 """,
                 (first, last, identification, status, email, phone, address,
-                 f"2025-01-{index + 1:02d}T09:00:00Z"),
+                 f"2025-01-{(index % 28) + 1:02d}T09:00:00Z"),
             )
 
-        first_patient = db.execute(
-            "SELECT id FROM patients WHERE identification = 'P-1001'"
+    first_patient = db.execute(
+        "SELECT id FROM patients WHERE identification = 'P-1001'"
+    ).fetchone()
+    if first_patient is not None:
+        history_exists = db.execute(
+            "SELECT 1 FROM medical_history WHERE patient_id = ?",
+            (first_patient["id"],),
         ).fetchone()
-        db.execute(
-            """
-            INSERT INTO medical_history (patient_id, summary, details)
-            VALUES (?, ?, ?)
-            """,
-            (first_patient["id"], "Annual examination", "No acute concerns noted."),
-        )
+        if history_exists is None:
+            db.execute(
+                """
+                INSERT INTO medical_history (patient_id, summary, details)
+                VALUES (?, ?, ?)
+                """,
+                (first_patient["id"], "Annual examination", "No acute concerns noted."),
+            )
     db.commit()
 
 
@@ -144,14 +174,68 @@ def add_cors_headers(response):
 
 @app.route("/api/patients", methods=["GET"])
 def list_patients():
+    search = request.args.get("search", "").strip().lower()
+    status = request.args.get("status", "all")
+    sort = request.args.get("sort", "name")
+    order = request.args.get("order", "asc")
+
+    try:
+        page = int(request.args.get("page", "1"))
+    except ValueError:
+        page = 1
+    page = max(page, 1)
+
+    if status not in {"all", *ALLOWED_STATUSES}:
+        status = "all"
+    if sort not in {"name", "createdAt"}:
+        sort = "name"
+    if order not in {"asc", "desc"}:
+        order = "asc"
+
+    conditions = []
+    parameters = []
+    if status != "all":
+        conditions.append("status = ?")
+        parameters.append(status)
+    if search:
+        conditions.append(
+            "(LOWER(first_name || ' ' || last_name) LIKE ? "
+            "OR LOWER(id) LIKE ? OR LOWER(identification) LIKE ?)"
+        )
+        search_pattern = f"%{search}%"
+        parameters.extend([search_pattern, search_pattern, search_pattern])
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    count_row = get_db().execute(
+        f"SELECT COUNT(*) FROM patients {where_clause}",
+        parameters,
+    ).fetchone()
+    total = count_row[0]
+    page_size = 10
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    page = min(page, total_pages)
+
+    sort_column = (
+        "created_at"
+        if sort == "createdAt"
+        else "LOWER(first_name || ' ' || last_name)"
+    )
+    sql_order = "ASC" if order == "asc" else "DESC"
     rows = get_db().execute(
-        """
+        f"""
         SELECT id, first_name, last_name, identification, status, version, created_at
         FROM patients
-        ORDER BY id
-        """
+        {where_clause}
+        ORDER BY {sort_column} {sql_order}
+        LIMIT ? OFFSET ?
+        """,
+        [*parameters, page_size, (page - 1) * page_size],
     ).fetchall()
-    return jsonify([patient_row(row) for row in rows])
+
+    return jsonify({
+        "items": [patient_row(row) for row in rows],
+        "totalPages": total_pages,
+    })
 
 
 @app.route("/api/patients/<int:patient_id>", methods=["GET"])
@@ -284,6 +368,18 @@ def create_appointment():
             datetime.strptime(appointment_time, "%H:%M")
         except ValueError:
             errors.setdefault("time", []).append("Use HH:MM format")
+    if isinstance(appointment_date, str) and isinstance(appointment_time, str):
+        try:
+            appointment_datetime = datetime.strptime(
+                f"{appointment_date} {appointment_time}",
+                "%Y-%m-%d %H:%M",
+            )
+            if appointment_datetime <= datetime.now():
+                errors.setdefault("time", []).append(
+                    "Appointment date and time must be in the future"
+                )
+        except ValueError:
+            pass
     if appointment_type not in ALLOWED_APPOINTMENT_TYPES:
         errors.setdefault("appointmentType", []).append(
             "Must be Consultation, Follow-up, or Check-up"
@@ -367,15 +463,37 @@ def create_appointment():
 
 @app.route("/api/appointments", methods=["GET"])
 def list_appointments():
+    status = request.args.get("status")
+    patient_id = request.args.get("patientId")
+    appointment_date = request.args.get("date")
+
+    conditions = []
+    parameters = []
+    if status:
+        conditions.append("a.status = ?")
+        parameters.append(status)
+    if patient_id:
+        try:
+            parameters.append(int(patient_id))
+            conditions.append("a.patient_id = ?")
+        except ValueError:
+            return jsonify([]), 200
+    if appointment_date:
+        conditions.append("a.appointment_date = ?")
+        parameters.append(appointment_date)
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     rows = get_db().execute(
-        """
+        f"""
         SELECT a.id, a.patient_id, a.appointment_date, a.appointment_time,
                a.appointment_type, a.status, a.reason, a.notes,
                a.optional_information, p.first_name, p.last_name
         FROM appointments AS a
         JOIN patients AS p ON p.id = a.patient_id
+        {where_clause}
         ORDER BY a.appointment_date, a.appointment_time, a.id
-        """
+        """,
+        parameters,
     ).fetchall()
     return jsonify([
         {

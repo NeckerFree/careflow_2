@@ -1,5 +1,7 @@
+// features/appointments/api/appointmentApi.ts
 import type { Appointment, CreateAppointment } from "../types/appointment";
-import { apiUrl } from "../../shared/api/apiConfig";
+import type { AppointmentFilters } from "../types/appointmentFilters";
+import { apiUrl } from "../../../shared/api/apiConfig";
 
 export type AppointmentApiFieldErrors = Record<string, string[]>;
 
@@ -50,6 +52,25 @@ export async function createAppointment(
     }
 
     throw new AppointmentApiError(message, fieldErrors);
+  }
+
+  return response.json();
+}
+
+export async function getAppointments(
+  filters: AppointmentFilters = {},
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<Appointment[]> {
+  const params = new URLSearchParams();
+  if (filters.status) params.set("status", filters.status);
+  if (filters.patientId) params.set("patientId", String(filters.patientId));
+  if (filters.date) params.set("date", filters.date);
+
+  const query = params.size > 0 ? `?${params.toString()}` : "";
+  const response = await fetch(apiUrl(`/appointments${query}`), { signal });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch appointments: ${response.statusText}`);
   }
 
   return response.json();

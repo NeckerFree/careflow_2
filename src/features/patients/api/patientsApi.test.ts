@@ -1,5 +1,36 @@
+// features/patients/api/patientsApi.test.ts
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PatientVersionConflictError, updatePatientStatus } from './patientsApi';
+import {
+  getPatients,
+  PatientVersionConflictError,
+  updatePatientStatus,
+} from './patientsApi';
+
+describe('getPatients', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sends filters as query parameters', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ items: [], totalPages: 0 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ));
+
+    await getPatients({
+      search: 'Ada',
+      status: 'active',
+      sort: 'name',
+      order: 'asc',
+      page: 2,
+    });
+
+    const [url] = vi.mocked(fetch).mock.calls[0];
+    expect(String(url)).toContain('search=Ada');
+    expect(String(url)).toContain('status=active');
+    expect(String(url)).toContain('page=2');
+  });
+});
 
 describe('updatePatientStatus', () => {
   afterEach(() => vi.unstubAllGlobals());

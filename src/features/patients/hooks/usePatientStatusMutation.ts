@@ -1,10 +1,12 @@
+// features/patients/hooks/usePatientStatusMutation.ts
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   PatientVersionConflictError,
   updatePatientStatus,
 } from "../api/patientsApi";
+import type { PatientPage } from "../api/patientsApi";
 import type { Patient, PatientStatus } from "../types/patient";
-import { patientKeys } from "../utils/patientKeys";
+import { queryKeys as patientKeys } from "../queries/queryKeys";
 
 type StatusMutationVariables = {
   patientId: number;
@@ -12,16 +14,17 @@ type StatusMutationVariables = {
   expectedVersion: number;
 };
 
+const patientStatusQueues = new Map<number, Promise<unknown>>();
+
 export function usePatientStatusMutation() {
   const queryClient = useQueryClient();
-  const patientQueues = new Map<number, Promise<unknown>>();
 
   function getCachedPatient(patientId: number): Patient | undefined {
-    const entries = queryClient.getQueriesData<Patient[]>({
+    const entries = queryClient.getQueriesData<PatientPage>({
       queryKey: patientKeys.lists(),
     });
-    for (const [, patients] of entries) {
-      const patient = patients?.find((candidate) =>
+    for (const [, page] of entries) {
+      const patient = page?.items.find((candidate) =>
         candidate.id === String(patientId)
       );
       if (patient) return patient;
@@ -29,20 +32,27 @@ export function usePatientStatusMutation() {
   }
 
   function reconcilePatient(updatedPatient: Patient) {
-    for (const [queryKey] of queryClient.getQueriesData<Patient[]>({
-      queryKey: patientKeys.lists(),
-    })) {
-      queryClient.setQueryData<Patient[]>(queryKey, (current) =>
-        current?.map((patient) =>
-          patient.id === updatedPatient.id ? updatedPatient : patient
-        )
-      );
-    }
+    queryClient.setQueriesData<PatientPage>(
+      { queryKey: patientKeys.lists() },
+      (current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          items: current.items.map((patient) =>
+            patient.id === updatedPatient.id
+              ? updatedPatient
+              : patient
+          ),
+        };
+      },
+    );
   }
 
   return useMutation({
     mutationFn: async (variables: StatusMutationVariables) => {
-      const previous = patientQueues.get(variables.patientId) ?? Promise.resolve();
+      const previous =
+        patientStatusQueues.get(variables.patientId) ??
+        Promise.resolve();
       const queued = previous.catch(() => undefined).then(() => {
         const latestCachedPatient = getCachedPatient(variables.patientId);
         const expectedVersion =
@@ -56,19 +66,21 @@ export function usePatientStatusMutation() {
           return updatedPatient;
         });
       });
-      patientQueues.set(variables.patientId, queued);
+      patientStatusQueues.set(variables.patientId, queued);
       try {
         return await queued;
       } finally {
-        if (patientQueues.get(variables.patientId) === queued) {
-          patientQueues.delete(variables.patientId);
+        if (patientStatusQueues.get(variables.patientId) === queued) {
+          patientStatusQueues.delete(variables.patientId);
         }
       }
     },
     onMutate: async ({ patientId }: StatusMutationVariables) => {
       await queryClient.cancelQueries({ queryKey: patientKeys.lists() });
-      const previousPatient = getCachedPatient(patientId);
-      return { previousPatient };
+      await queryClient.cancelQueries({
+        queryKey: patientKeys.detail(String(patientId)),
+      });
+      return undefined;
     },
     onSuccess: (updatedPatient) => {
       reconcilePatient(updatedPatient);
@@ -76,16 +88,15 @@ export function usePatientStatusMutation() {
     onError: (error, variables) => {
       if (error instanceof PatientVersionConflictError) {
         const conflict = error;
-        if (conflict.latestPatient) reconcilePatient(conflict.latestPatient);
+        if (conflict.latestPatient) {
+          reconcilePatient(conflict.latestPatient);
+        }
       }
 
       void queryClient.invalidateQueries({
         queryKey: patientKeys.detail(String(variables.patientId)),
       });
       void queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
-    },
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
     },
   });
 }

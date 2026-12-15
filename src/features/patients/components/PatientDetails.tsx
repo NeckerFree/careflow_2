@@ -1,8 +1,15 @@
-import { Link } from "react-router";
+// features/patients/components/PatientDetails.tsx
 import { usePatientDetails } from "../hooks/usePatientDetails";
 import { usePatientMedicalHistory } from "../hooks/usePatientMedicalHistory";
+import Button from "../../../shared/components/Button";
 
-export function PatientDetails({ patientId }: { patientId: string | null }) {
+export function PatientDetails({
+  patientId,
+  onScheduleAppointment,
+}: {
+  patientId: string | null;
+  onScheduleAppointment?: () => void;
+}) {
   const detailsQuery = usePatientDetails(patientId);
   const historyQuery = usePatientMedicalHistory(patientId);
 
@@ -17,7 +24,7 @@ export function PatientDetails({ patientId }: { patientId: string | null }) {
       {detailsQuery.isError && (
         <div>
           <p role="alert">Unable to load patient details: {detailsQuery.error.message}</p>
-          <button type="button" onClick={() => detailsQuery.refetch()}>Retry</button>
+          <Button variant="secondary" onClick={() => detailsQuery.refetch()}>Retry</Button>
         </div>
       )}
       {detailsQuery.data && (
@@ -44,9 +51,9 @@ export function PatientDetails({ patientId }: { patientId: string | null }) {
               </>
             )}
           </dl>
-          <Link to={`/app/appointments?patientId=${encodeURIComponent(patientId)}`}>
+          <Button onClick={onScheduleAppointment}>
             Schedule appointment for {detailsQuery.data.firstName} {detailsQuery.data.lastName}
-          </Link>
+          </Button>
         </>
       )}
 
@@ -55,7 +62,7 @@ export function PatientDetails({ patientId }: { patientId: string | null }) {
       {historyQuery.isError && (
         <div>
           <p role="alert">Unable to load medical history: {historyQuery.error.message}</p>
-          <button type="button" onClick={() => historyQuery.refetch()}>Retry</button>
+          <Button variant="secondary" onClick={() => historyQuery.refetch()}>Retry</Button>
         </div>
       )}
       {historyQuery.data && (
