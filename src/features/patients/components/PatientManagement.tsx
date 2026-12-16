@@ -10,7 +10,7 @@ import { PatientDetails } from "./PatientDetails";
 import Button from "../../../shared/components/Button";
 
 interface PatientManagementProps {
-  onScheduleAppointment?: () => void;
+  onScheduleAppointment?: (patientId: string, patientName: string) => void;
 }
 
 export function PatientManagement({

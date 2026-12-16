@@ -1,6 +1,11 @@
 // app/router.tsx
 import { Route, Routes } from "react-router";
-import { PatientManagement, usePatients, useSelectPatient } from "../features/patients";
+import {
+  PatientManagement,
+  usePatients,
+  useSelectedPatientId,
+  useSelectPatient,
+} from "../features/patients";
 import { AppointmentManagement } from "../features/appointments";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -9,6 +14,7 @@ import Modal from "../shared/components/Modal";
 function AppointmentRoute() {
   const [searchParams] = useSearchParams();
   const selectPatient = useSelectPatient();
+  const selectedPatientId = useSelectedPatientId();
   const patientsQuery = usePatients();
 
   useEffect(() => {
@@ -26,17 +32,34 @@ function AppointmentRoute() {
     return <p role="alert">Unable to load patients: {patientsQuery.error.message}</p>;
   }
 
+  const selectedPatient = patientsQuery.data?.items.find(
+    (patient) => patient.id === selectedPatientId,
+  );
+
   return (
     <AppointmentManagement
-      patients={patientsQuery.data?.items ?? []}
+      patient={
+        selectedPatient
+          ? { id: selectedPatient.id, name: selectedPatient.name }
+          : null
+      }
     />
   );
 }
 
 export function AppRouter() {
   const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
+  const [appointmentPatient, setAppointmentPatient] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const selectedPatientId = useSelectedPatientId();
   const patientsQuery = usePatients();
-  const openAppointmentModal = () => setIsAppointmentModalOpen(true);
+  const openAppointmentModal = (patientId: string, patientName: string) => {
+    if (selectedPatientId !== patientId) return;
+    setAppointmentPatient({ id: patientId, name: patientName });
+    setIsAppointmentModalOpen(true);
+  };
   const closeAppointmentModal = () => setIsAppointmentModalOpen(false);
 
   function PatientRoute() {
@@ -58,7 +81,7 @@ export function AppRouter() {
               </p>
             ) : (
               <AppointmentManagement
-                patients={patientsQuery.data?.items ?? []}
+                patient={appointmentPatient}
               />
             )}
           </Modal>

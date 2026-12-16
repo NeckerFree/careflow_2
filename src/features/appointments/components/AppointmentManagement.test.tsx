@@ -1,6 +1,6 @@
 // features/appointments/components/AppointmentManagement.test.tsx
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PropsWithChildren } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -29,10 +29,7 @@ describe('AppointmentManagement', () => {
 
     return render(
       <AppointmentManagement
-        patients={[
-          { id: '123', name: 'Ada Lovelace', status: 'active', version: 1 },
-          { id: '456', name: 'Grace Hopper', status: 'critical', version: 1 },
-        ]}
+        patient={{ id: '123', name: 'Ada Lovelace' }}
       />,
       { wrapper },
     );
@@ -44,7 +41,6 @@ describe('AppointmentManagement', () => {
 
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
 
-    await user.click(screen.getByRole('radio', { name: 'Ada Lovelace' }));
     await user.type(screen.getByLabelText('Date'), '2030-01-10');
     await user.type(screen.getByLabelText('Time'), '10:30');
     await user.selectOptions(screen.getByLabelText('Appointment type'), 'Consultation');
@@ -53,35 +49,6 @@ describe('AppointmentManagement', () => {
     await user.type(screen.getByLabelText('Notes'), 'Bring records');
     await user.click(screen.getByRole('button', { name: 'Previous' }));
     expect(screen.getByLabelText('Date')).toHaveValue('2030-01-10');
-  });
-
-  it('keeps the dirty draft when the shared patient changes and Keep draft is chosen', async () => {
-    const user = userEvent.setup();
-    renderAppointmentManagement();
-
-    await user.click(screen.getByRole('radio', { name: 'Ada Lovelace' }));
-    await user.type(screen.getByLabelText('Date'), '2030-01-10');
-
-    act(() => usePatientUiStore.getState().selectPatient('456'));
-
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'The shared patient selection changed',
-    );
-    await user.click(screen.getByRole('button', { name: 'Keep draft' }));
-
-    expect(screen.getByRole('radio', { name: 'Ada Lovelace' })).toBeChecked();
-    expect(screen.getByLabelText('Date')).toHaveValue('2030-01-10');
-  });
-
-  it('replaces the draft patient when Use selected patient is chosen', async () => {
-    const user = userEvent.setup();
-    renderAppointmentManagement();
-
-    await user.click(screen.getByRole('radio', { name: 'Ada Lovelace' }));
-    act(() => usePatientUiStore.getState().selectPatient('456'));
-    await user.click(screen.getByRole('button', { name: 'Use selected patient' }));
-
-    expect(screen.getByRole('radio', { name: 'Grace Hopper' })).toBeChecked();
   });
 
   it('preserves the draft and can retry after a server validation error', async () => {
@@ -123,12 +90,11 @@ describe('AppointmentManagement', () => {
     );
     render(
       <AppointmentManagement
-        patients={[{ id: '123', name: 'Ada Lovelace', status: 'active', version: 1 }]}
+        patient={{ id: '123', name: 'Ada Lovelace' }}
       />,
       { wrapper },
     );
 
-    await user.click(screen.getByRole('radio', { name: 'Ada Lovelace' }));
     await user.type(screen.getByLabelText('Date'), '2030-01-10');
     await user.type(screen.getByLabelText('Time'), '10:30');
     await user.selectOptions(screen.getByLabelText('Appointment type'), 'Consultation');
@@ -169,12 +135,11 @@ describe('AppointmentManagement', () => {
     );
     render(
       <AppointmentManagement
-        patients={[{ id: '123', name: 'Ada Lovelace', status: 'active', version: 1 }]}
+        patient={{ id: '123', name: 'Ada Lovelace' }}
       />,
       { wrapper },
     );
 
-    await user.click(screen.getByRole('radio', { name: 'Ada Lovelace' }));
     await user.type(screen.getByLabelText('Date'), '2030-01-10');
     await user.type(screen.getByLabelText('Time'), '10:30');
     await user.selectOptions(screen.getByLabelText('Appointment type'), 'Consultation');

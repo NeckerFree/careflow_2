@@ -8,7 +8,7 @@ export function PatientDetails({
   onScheduleAppointment,
 }: {
   patientId: string | null;
-  onScheduleAppointment?: () => void;
+  onScheduleAppointment?: (patientId: string, patientName: string) => void;
 }) {
   const detailsQuery = usePatientDetails(patientId);
   const historyQuery = usePatientMedicalHistory(patientId);
@@ -51,7 +51,15 @@ export function PatientDetails({
               </>
             )}
           </dl>
-          <Button onClick={onScheduleAppointment}>
+          <Button
+            onClick={() =>
+              onScheduleAppointment?.(
+                patientId,
+                `${detailsQuery.data.firstName} ${detailsQuery.data.lastName}`,
+              )
+            }
+            disabled={!patientId}
+          >
             Schedule appointment for {detailsQuery.data.firstName} {detailsQuery.data.lastName}
           </Button>
         </>

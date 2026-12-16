@@ -6,6 +6,7 @@ import {
 } from "../api/patientsApi";
 import type { PatientPage } from "../api/patientsApi";
 import type { Patient, PatientStatus } from "../types/patient";
+import type { PatientFilters } from "../types/patientFilters";
 import { queryKeys as patientKeys } from "../queries/queryKeys";
 
 type StatusMutationVariables = {
@@ -32,20 +33,50 @@ export function usePatientStatusMutation() {
   }
 
   function reconcilePatient(updatedPatient: Patient) {
-    queryClient.setQueriesData<PatientPage>(
-      { queryKey: patientKeys.lists() },
-      (current) => {
-        if (!current) return current;
-        return {
+    const entries = queryClient.getQueriesData<PatientPage>({
+      queryKey: patientKeys.lists(),
+    });
+
+    for (const [queryKey, current] of entries) {
+      if (!current) continue;
+
+      const filters = queryKey[2] as PatientFilters | undefined;
+      const statusFilter = filters?.status;
+      const containsPatient = current.items.some(
+        (patient) => patient.id === updatedPatient.id,
+      );
+
+      if (statusFilter && statusFilter !== "all") {
+        if (updatedPatient.status !== statusFilter) {
+          if (containsPatient) {
+            queryClient.setQueryData<PatientPage>(queryKey, {
+              ...current,
+              items: current.items.filter(
+                (patient) => patient.id !== updatedPatient.id,
+              ),
+            });
+          }
+        } else if (containsPatient) {
+          queryClient.setQueryData<PatientPage>(queryKey, {
+            ...current,
+            items: current.items.map((patient) =>
+              patient.id === updatedPatient.id
+                ? updatedPatient
+                : patient
+            ),
+          });
+        }
+      } else {
+        queryClient.setQueryData<PatientPage>(queryKey, {
           ...current,
           items: current.items.map((patient) =>
             patient.id === updatedPatient.id
               ? updatedPatient
               : patient
           ),
-        };
-      },
-    );
+        });
+      }
+    }
   }
 
   return useMutation({
@@ -61,10 +92,7 @@ export function usePatientStatusMutation() {
           variables.patientId,
           variables.status,
           expectedVersion,
-        ).then((updatedPatient) => {
-          reconcilePatient(updatedPatient);
-          return updatedPatient;
-        });
+        ).then((updatedPatient) => updatedPatient);
       });
       patientStatusQueues.set(variables.patientId, queued);
       try {
@@ -84,6 +112,12 @@ export function usePatientStatusMutation() {
     },
     onSuccess: (updatedPatient) => {
       reconcilePatient(updatedPatient);
+      void queryClient.invalidateQueries({
+        queryKey: patientKeys.detail(String(updatedPatient.id)),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: patientKeys.lists(),
+      });
     },
     onError: (error, variables) => {
       if (error instanceof PatientVersionConflictError) {

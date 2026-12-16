@@ -1,7 +1,5 @@
 // features/appointments/components/AppointmentManagement.tsx
-import { useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from "react";
-import type { Patient } from "../../patients";
-import { useSelectedPatientId } from "../../patients";
+import { useReducer, useRef, useState, type FormEvent } from "react";
 import {
   appointmentWorkflowReducer,
   initialAppointmentWorkflowState,
@@ -14,7 +12,10 @@ import Button from "../../../shared/components/Button";
 import { useAppointments } from "../hooks/useAppointments";
 
 interface AppointmentManagementProps {
-  patients: Patient[];
+  patient: {
+    id: string;
+    name: string;
+  } | null;
 }
 
 function getLocalDateString(date: Date): string {
@@ -25,17 +26,17 @@ function getLocalDateString(date: Date): string {
 }
 
 export default function AppointmentManagement({
-  patients,
+  patient,
 }: AppointmentManagementProps) {
   const [workflow, dispatch] = useReducer(
     appointmentWorkflowReducer,
     initialAppointmentWorkflowState,
+    (initialState) => ({
+      ...initialState,
+      selectedPatientId: patient?.id ?? null,
+    }),
   );
   const appointmentsQuery = useAppointments();
-  const sharedSelectedPatientId = useSelectedPatientId();
-  const previousSharedSelection = useRef(sharedSelectedPatientId);
-  const initializedFromSelection = useRef(false);
-  const [patientChangeNotice, setPatientChangeNotice] = useState(false);
   const [transitionError, setTransitionError] = useState("");
   const submissionKeys = useRef<{
     fingerprint: string;
@@ -43,36 +44,7 @@ export default function AppointmentManagement({
   } | null>(null);
   const createAppointmentMutation = useCreateAppointment();
 
-  useEffect(() => {
-    if (
-      !initializedFromSelection.current &&
-      sharedSelectedPatientId &&
-      workflow.selectedPatientId === null
-    ) {
-      dispatch({
-        type: "SET_SELECTED_PATIENT",
-        patientId: sharedSelectedPatientId,
-      });
-      initializedFromSelection.current = true;
-    }
-  }, [sharedSelectedPatientId, workflow.selectedPatientId]);
-
-  useEffect(() => {
-    if (
-      previousSharedSelection.current !== sharedSelectedPatientId &&
-      sharedSelectedPatientId &&
-      workflow.selectedPatientId !== null &&
-      workflow.selectedPatientId !== sharedSelectedPatientId
-    ) {
-      setPatientChangeNotice(true);
-    }
-    previousSharedSelection.current = sharedSelectedPatientId;
-  }, [sharedSelectedPatientId, workflow.selectedPatientId]);
-
-  const selectedPatient = useMemo(
-    () => patients.find((patient) => patient.id === workflow.selectedPatientId),
-    [patients, workflow.selectedPatientId],
-  );
+  const selectedPatient = patient;
 
   const createAppointments = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -144,33 +116,6 @@ export default function AppointmentManagement({
     <section aria-labelledby="appointment-management-title">
       <h2 id="appointment-management-title">Appointment Management</h2>
 
-      {patientChangeNotice && sharedSelectedPatientId && (
-        <div role="alert">
-          <p>
-            The shared patient selection changed. Your existing appointment draft was kept unchanged.
-          </p>
-          <Button
-            onClick={() => {
-              dispatch({
-                type: "SET_SELECTED_PATIENT",
-                patientId: sharedSelectedPatientId,
-              });
-              setPatientChangeNotice(false);
-            }}
-            disabled={createAppointmentMutation.isPending}
-          >
-            Use selected patient
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => setPatientChangeNotice(false)}
-            disabled={createAppointmentMutation.isPending}
-          >
-            Keep draft
-          </Button>
-        </div>
-      )}
-
       {createAppointmentMutation.isError && (
         <div role="alert">
           <p>
@@ -209,30 +154,7 @@ export default function AppointmentManagement({
         {workflow.step === 1 && (
           <fieldset>
             <legend>Step 1: Patient and appointment</legend>
-            <fieldset>
-              <legend>Select patient</legend>
-              {patients.length === 0 ? (
-                <p>No patients available.</p>
-              ) : (
-                patients.map((patient) => (
-                  <label key={patient.id}>
-                    <input
-                      type="radio"
-                      name="appointment-patient"
-                      checked={workflow.selectedPatientId === patient.id}
-                      disabled={createAppointmentMutation.isPending}
-                      onChange={() =>
-                        dispatch({
-                          type: "SET_SELECTED_PATIENT",
-                          patientId: patient.id,
-                        })
-                      }
-                    />
-                    {patient.name}
-                  </label>
-                ))
-              )}
-            </fieldset>
+            <p>Patient: {selectedPatient?.name ?? "No patient selected"}</p>
 
             <label>
               Date

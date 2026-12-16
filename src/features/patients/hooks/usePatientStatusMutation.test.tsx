@@ -52,6 +52,49 @@ describe('usePatientStatusMutation', () => {
     expect(cached).toEqual({ items: [original], totalPages: 1 });
   });
 
+  it('removes a patient from an incompatible status-filtered cache after success', async () => {
+    const queryClient = new QueryClient();
+    const activeKey = patientKeys.list({
+      search: '',
+      status: 'active',
+      sort: 'name',
+      order: 'asc',
+      page: 1,
+    });
+    queryClient.setQueryData<PatientPage>(activeKey, {
+      items: [{
+        id: '123',
+        name: 'Ada',
+        status: 'active',
+        version: 4,
+      }],
+      totalPages: 1,
+    });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      id: '123',
+      name: 'Ada',
+      status: 'critical',
+      version: 5,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => usePatientStatusMutation(), { wrapper });
+
+    await result.current.mutateAsync({
+      patientId: 123,
+      status: 'critical',
+      expectedVersion: 4,
+    });
+
+    expect(queryClient.getQueryData<PatientPage>(activeKey)).toEqual({
+      items: [],
+      totalPages: 1,
+    });
+  });
+
   it('reconciles the returned patient and new version after success', async () => {
     const queryClient = new QueryClient();
     const key = patientKeys.list({
@@ -189,18 +232,113 @@ describe('usePatientStatusMutation', () => {
     }], totalPages: 1 });
 
     const requests: Array<{ status: string; expectedVersion: number }> = [];
+    let resolveFirst!: (response: Response) => void;
+    let resolveSecond!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((_url, init) => {
+      const body = JSON.parse(String(init?.body)) as {
+        status: string;
+        expectedVersion: number;
+      };
+      requests.push(body);
+      if (requests.length === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return new Promise<Response>((resolve) => {
+        resolveSecond = resolve;
+      });
+    }));
+
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => usePatientStatusMutation(), { wrapper });
+
+    const firstMutation = result.current.mutateAsync({
+      patientId: 123,
+      status: 'inactive',
+      expectedVersion: 4,
+    });
+    const secondMutation = result.current.mutateAsync({
+      patientId: 123,
+      status: 'critical',
+      expectedVersion: 4,
+    });
+
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toEqual({
+      status: 'inactive',
+      expectedVersion: 4,
+    });
+    expect(requests).toHaveLength(1);
+
+    resolveFirst(new Response(JSON.stringify({
+      id: '123',
+      name: 'Ada',
+      status: 'inactive',
+      version: 5,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]).toEqual({
+      status: 'critical',
+      expectedVersion: 5,
+    });
+
+    resolveSecond(new Response(JSON.stringify({
+      id: '123',
+      name: 'Ada',
+      status: 'critical',
+      version: 6,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await Promise.all([firstMutation, secondMutation]);
+    expect(queryClient.getQueryData<PatientPage>(key)).toEqual({
+      items: [{
+        id: '123',
+        name: 'Ada',
+        status: 'critical',
+        version: 6,
+      }],
+      totalPages: 1,
+    });
+  });
+
+  it('uses the unchanged cached version when the first rapid mutation fails', async () => {
+    const queryClient = new QueryClient();
+    const key = patientKeys.list({
+      search: '',
+      status: 'all',
+      sort: 'name',
+      order: 'asc',
+      page: 1,
+    });
+    queryClient.setQueryData<PatientPage>(key, {
+      items: [{
+        id: '123',
+        name: 'Ada',
+        status: 'active',
+        version: 4,
+      }],
+      totalPages: 1,
+    });
+
+    const requests: Array<{ status: string; expectedVersion: number }> = [];
     vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
       const body = JSON.parse(String(init?.body)) as {
         status: string;
         expectedVersion: number;
       };
       requests.push(body);
-      const responseVersion = body.expectedVersion + 1;
+      if (requests.length === 1) {
+        return new Response('', { status: 500, statusText: 'Server Error' });
+      }
       return new Response(JSON.stringify({
         id: '123',
         name: 'Ada',
         status: body.status,
-        version: responseVersion,
+        version: 5,
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }));
 
@@ -209,7 +347,7 @@ describe('usePatientStatusMutation', () => {
     );
     const { result } = renderHook(() => usePatientStatusMutation(), { wrapper });
 
-    await Promise.all([
+    const outcomes = await Promise.allSettled([
       result.current.mutateAsync({
         patientId: 123,
         status: 'inactive',
@@ -222,8 +360,12 @@ describe('usePatientStatusMutation', () => {
       }),
     ]);
 
-    expect(requests[0].expectedVersion).toBe(4);
-    expect(requests[1].expectedVersion).toBe(5);
+    expect(outcomes[0].status).toBe('rejected');
+    expect(outcomes[1].status).toBe('fulfilled');
+    expect(requests).toEqual([
+      { status: 'inactive', expectedVersion: 4 },
+      { status: 'critical', expectedVersion: 4 },
+    ]);
   });
 
   it('reconciles an explicit latest patient returned with HTTP 409', async () => {

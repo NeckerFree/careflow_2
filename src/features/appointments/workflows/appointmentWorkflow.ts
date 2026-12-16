@@ -55,7 +55,6 @@ export function canTransitionWorkflowStep(
 export function appointmentWorkflowReducer(
   state: AppointmentWorkflowState,
   action: AppointmentWorkflowAction,
-  now: Date = new Date(),
 ): AppointmentWorkflowState {
   switch (action.type) {
     case "SET_DATE":
@@ -73,10 +72,10 @@ export function appointmentWorkflowReducer(
     case "SET_SELECTED_PATIENT":
       return { ...state, selectedPatientId: action.patientId };
     case "NEXT_STEP":
-      if (state.step === 1 && !canTransitionWorkflowStep(state, 2, now)) {
+      if (state.step === 1 && !canTransitionWorkflowStep(state, 2, new Date())) {
         return state;
       }
-      if (state.step === 2 && !canTransitionWorkflowStep(state, 3, now)) {
+      if (state.step === 2 && !canTransitionWorkflowStep(state, 3, new Date())) {
         return state;
       }
       return {

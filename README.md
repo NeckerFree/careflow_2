@@ -313,3 +313,19 @@ Priority test areas:
 - Future combined appointment date/time validation.
 - Submission-lock navigation behavior.
 - Idempotent appointment retry behavior.
+
+## Production Implementation Priorities
+
+1. **Correct patient cache shape, filter membership, version reconciliation, and mutation queue stability**
+
+   Preserve `PatientPage.items` and `PatientPage.totalPages`, remove patients that no longer match a status-filtered cache, invalidate server-authoritative pagination where local reconstruction would be unreliable, and reconcile returned versions. Serialize same-patient mutations with a shared stable coordinator.
+
+2. **Harden appointment submission and draft behavior**
+
+   Validate combined local date/time on both frontend and backend, enforce atomic idempotency on the backend, lock workflow editing and navigation while an appointment request is pending, and reset the draft only after the corresponding submitted revision succeeds. Do not allow a successful request to reset newer draft edits started while it was pending.
+
+3. **Complete integration and concurrency tests**
+
+   Cover HTTP 200, 500, and 409 behavior; conflict retry and `latestPatient` reconciliation; filtered patient-list membership; overlapping same-patient mutations; pending appointment submission races; and idempotent retry behavior.
+
+Frontend safeguards are necessary for correct UX, but they do not replace backend guarantees. Patient status updates must use atomic version checks, and repeated appointment submissions must be protected atomically by `Idempotency-Key`.

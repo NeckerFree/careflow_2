@@ -7,7 +7,7 @@ import Button from "../../../shared/components/Button";
 type PatientListProps = {
   patients: Patient[];
   selectedPatientId: string | null;
-  onSelectPatient: (patientId: string) => void;
+  onSelectPatient: (patientId: string | null) => void;
 };
 
 const statuses: PatientStatus[] = ["active", "inactive", "critical"];
@@ -52,42 +52,69 @@ export default function PatientList({
           )}
         </div>
       )}
-      {patients.map((patient) => {
-        const patientId = String(patient.id);
-                return (
-          <article key={patient.id} aria-current={selectedPatientId === patientId}>
-            <Button
-              variant="secondary"
-              aria-pressed={selectedPatientId === patientId}
-              onClick={() => onSelectPatient(patientId)}
-            >
-              {patient.name}
-            </Button>
-            <label>
-              Status for {patient.name}
-              <select
-                value={patient.status}
-                disabled={statusMutation.isPending}
-                onChange={(event) => {
-                  if (isPatientStatus(event.target.value)) {
-                    statusMutation.mutate({
-                      patientId: Number(patient.id),
-                      status: event.target.value,
-                      expectedVersion: patient.version,
-                    });
-                  }
-                }}
+      <table className="patient-table">
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {patients.map((patient) => {
+            const patientId = String(patient.id);
+            const isSelected = selectedPatientId === patientId;
+
+            return (
+              <tr
+                key={patient.id}
+                aria-current={isSelected ? "true" : undefined}
+                onClick={() => onSelectPatient(isSelected ? null : patientId)}
+                style={{ cursor: "pointer" }}
               >
-                {statuses.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </article>
-        );
-      })}
+                <td>
+                  <button
+                    type="button"
+                    className="patient-table__name"
+                    aria-pressed={isSelected}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSelectPatient(isSelected ? null : patientId);
+                    }}
+                  >
+                    {patient.name}
+                  </button>
+                </td>
+                <td>
+                  <label onClick={(event) => event.stopPropagation()}>
+                    <span className="patient-table__status-label">
+                      Status for {patient.name}
+                    </span>
+                    <select
+                      value={patient.status}
+                      disabled={statusMutation.isPending}
+                      onChange={(event) => {
+                        if (isPatientStatus(event.target.value)) {
+                          statusMutation.mutate({
+                            patientId: Number(patient.id),
+                            status: event.target.value,
+                            expectedVersion: patient.version,
+                          });
+                        }
+                      }}
+                    >
+                      {statuses.map((status) => (
+                        <option key={status} value={status}>
+                          {status}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
